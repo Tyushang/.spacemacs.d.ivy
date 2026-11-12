@@ -422,6 +422,9 @@ you should place your code here."
   ;; - customize variable org-preview-latex-process-alist to adjust the size of latex fragments.
   (setq org-preview-latex-image-directory "~/cache/latex-image/")
 
+  ;; See [在org-mode中，我该如何从HTML导出中删除“验证XHTML 1.0”消息？]https://dev59.com/CGUp5IYBdhLWcg3wrI3T
+  (setq org-html-validation-link nil)
+
   ;; _____________________________ Config Bash _________________________________
   ;; 不能放在 user-init() 里面; 否则生成 .spacemacs.env 时, 会将 HOME=/c/home. 导致路径出错; FUCK!
   (setq shell-file-name "C:\\Program Files\\Git\\bin\\bash.exe")
@@ -581,8 +584,16 @@ you should place your code here."
 
   ;; ____________________________ key-bindings _________________________________
   (global-unset-key (kbd "C-SPC"))  ;; DONT response Ctrl+Space which is input-method switching.
+  ;; Unbind C-m to RET. See https://emacs.stackexchange.com/questions/20240/how-to-distinguish-c-m-from-return
+  ;; 在各种终端下, C-m / RET 都对应 ASCII control character "Carriage Return". emacs 终端也需要支持这种规范;
+  ;; 这里使用 input-decode-map 将 C-m 区分开来. 命令详解:
+  ;;   - input-decode-map: 一个特殊的键映射表，负责在按键被任何命令或键映射处理​​之前​​，对​​原始输入事件​​进行转换或解码。
+  ;;   - [?\C-m]         : 一个向量，表示​​原始的按键输入​​。? 是字符读取语法，\C-m 代表 Ctrl-M 这个具体的组合键。
+  ;;   - [C-m]           : 一个向量，表示​​解码后希望映射成的目标事件​​。这里的 C-m 是一个人工定义的、独特的事件类型，用于与 RET 区分开。
+  ;; NOTE: 后面定义快键键请使用 <C-m> 来描述此事件. 如果 input-decode-map 方式遇到其他问题. 请使用 AHK 拦截 C-m.
+  (define-key input-decode-map [?\C-m] [C-m])
 
-  ;; All My(Comtom) Hotkeys are with prefix `C-c m' , m for my.
+  ;; All My(Comtom) Hotkeys are with prefix `C-m' , m for my.
 
   (global-set-key (kbd "C-;") 'org-time-stamp-inactive)  ; Follow excel convention;
   (global-set-key (kbd "<C-tab>") 'next-buffer)
@@ -645,6 +656,7 @@ If `basename' is empty, generate a default name."
           (make-directory org-download-image-dir t)
         (error "Operation cancelled by user.")))
 
+    ;; TODO: 输入的中文似乎是 GBK 编码, 读入程序后变成乱码
     (let* ((basename (if (string-empty-p basename) (format-time-string "%Y%m%d_%H%M%S") basename))
            (savepath (concat org-download-image-dir "/" basename ".png"))
            (result (my/save-clipboard-image savepath)))
@@ -653,8 +665,19 @@ If `basename' is empty, generate a default name."
              (insert (concat "[[file:" savepath "]]")) ;; 插入图片链接
              (org-display-inline-images)))))
 
-  (global-set-key (kbd "C-c m i p") 'my/image-paste)        ;; C-c m is My prefix, i for image, p for paste.
-  (global-set-key (kbd "C-c m i d") 'org-download-delete)   ;; C-c m is My prefix, i for image, d for delete.
+  (global-set-key (kbd "<C-m> i p") 'my/image-paste)        ;; <C-m> is My prefix, i for image, p for paste.
+  (global-set-key (kbd "<C-m> i d") 'org-download-delete)   ;; <C-m> is My prefix, i for image, d for delete.
+
+
+  ;; ____________________________ org-local-setup: 用于设置 org 文件的一些 local vars.
+  (defun my/org-local-setup ()
+    "Set up per-file Org settings for this file."
+    (when buffer-file-name  ;; 如果 buffer-file-name 为 nil（比如临时 buffer）, 不加此判断 file-name-base 会报错.
+      (setq-local org-download-image-dir
+                  (concat (file-name-base buffer-file-name) ".assets"))
+      (setq-local org-link-abbrev-alist
+                  (cons `("this-file-assets" . ,(concat "file:./" (file-name-base buffer-file-name) ".assets/%s"))
+                        org-link-abbrev-alist))))
 
   ;; ____________________________ PinYin Search
   ;; FUCK! DONT Use Tencent Source to install pyim / pyim-cregexp(请使用官方源安装). There's BUG. CANNOT WORK PROPERLY(也许版本不一样, 接口有变化).
@@ -704,7 +727,7 @@ If `basename' is empty, generate a default name."
   (with-eval-after-load 'evil-ex
     (advice-add 'evil-ex-make-pattern :around #'my/evil-ex-make-pattern--pinyin))
 
-  (global-set-key (kbd "C-c m t p") #'my/toggle-pinyin-search)  ;; C-c m is My prefix, t for toggle, p for pinyin-search.
+  (global-set-key (kbd "<C-m> t p") #'my/toggle-pinyin-search)  ;; <C-m> is My prefix, t for toggle, p for pinyin-search.
 
   ;; ____________________________ Emphasis
   ;; The variable org-emphasis-alist is not defined until org-mode is loaded
